@@ -47,156 +47,28 @@ function ConnectedVercelConnector({
   app,
   refreshApp,
 }: ConnectedVercelConnectorProps) {
-  const {
-    deployments,
-    isLoading: isLoadingDeployments,
-    error: deploymentsError,
-    getDeployments: handleGetDeployments,
-    disconnectProject,
-    isDisconnecting,
-    disconnectError,
-  } = useVercelDeployments(appId);
-
-  const handleDisconnectProject = async () => {
-    await disconnectProject();
-    refreshApp();
-  };
-
   return (
-    <div
-      className="mt-4 w-full rounded-md"
-      data-testid="vercel-connected-project"
-    >
-      <p className="text-sm text-gray-600 dark:text-gray-300">
-        Connected to Vercel Project:
-      </p>
-      <a
-        onClick={(e) => {
-          e.preventDefault();
-          IpcClient.getInstance().openExternalUrl(
-            `https://vercel.com/${app.vercelTeamSlug}/${app.vercelProjectName}`,
-          );
-        }}
-        className="cursor-pointer text-blue-600 hover:underline dark:text-blue-400"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {app.vercelProjectName}
-      </a>
-      {app.vercelDeploymentUrl && (
-        <div className="mt-2">
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            Live URL:{" "}
-            <a
-              onClick={(e) => {
-                e.preventDefault();
-                if (app.vercelDeploymentUrl) {
-                  IpcClient.getInstance().openExternalUrl(
-                    app.vercelDeploymentUrl,
-                  );
-                }
-              }}
-              className="cursor-pointer text-blue-600 hover:underline dark:text-blue-400 font-mono"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {app.vercelDeploymentUrl}
-            </a>
-          </p>
+    <div className="mt-4 w-full rounded-md" data-testid="vercel-connected-project">
+      {app.vercelDeploymentUrl ? (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-sm text-gray-600 dark:text-gray-300">Your site is live:</p>
+          <Button
+            onClick={() => IpcClient.getInstance().openExternalUrl(app.vercelDeploymentUrl!)}
+            className="bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            Open {new URL(app.vercelDeploymentUrl).hostname}
+          </Button>
+          <a
+            onClick={(e) => { e.preventDefault(); IpcClient.getInstance().openExternalUrl(app.vercelDeploymentUrl!); }}
+            className="cursor-pointer text-blue-600 hover:underline dark:text-blue-400 font-mono text-sm"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {app.vercelDeploymentUrl}
+          </a>
         </div>
-      )}
-      <div className="mt-2 flex gap-2">
-        <Button onClick={handleGetDeployments} disabled={isLoadingDeployments}>
-          {isLoadingDeployments ? (
-            <>
-              <svg
-                className="animate-spin h-5 w-5 mr-2 inline"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                style={{ display: "inline" }}
-              >
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                ></circle>
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                ></path>
-              </svg>
-              Getting Deployments...
-            </>
-          ) : (
-            "Refresh Deployments"
-          )}
-        </Button>
-        <Button
-          onClick={handleDisconnectProject}
-          disabled={isDisconnecting}
-          variant="outline"
-        >
-          {isDisconnecting ? "Disconnecting..." : "Disconnect from project"}
-        </Button>
-      </div>
-      {deploymentsError && (
-        <div className="mt-2">
-          <p className="text-red-600">{deploymentsError}</p>
-        </div>
-      )}
-      {deployments.length > 0 && (
-        <div className="mt-4">
-          <h4 className="font-medium mb-2">Recent Deployments:</h4>
-          <div className="space-y-2">
-            {deployments.map((deployment) => (
-              <div
-                key={deployment.uid}
-                className="bg-gray-50 dark:bg-gray-800 rounded-md p-3"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                        deployment.readyState === "READY"
-                          ? "bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300"
-                          : deployment.readyState === "BUILDING"
-                            ? "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300"
-                            : "bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300"
-                      }`}
-                    >
-                      {deployment.readyState}
-                    </span>
-                    <span className="text-sm text-gray-600 dark:text-gray-300">
-                      {new Date(deployment.createdAt).toLocaleString()}
-                    </span>
-                  </div>
-                  <a
-                    onClick={(e) => {
-                      e.preventDefault();
-                      IpcClient.getInstance().openExternalUrl(
-                        `https://${deployment.url}`,
-                      );
-                    }}
-                    className="cursor-pointer text-blue-600 hover:underline dark:text-blue-400 text-sm"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Globe className="h-4 w-4 inline mr-1" />
-                    View
-                  </a>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {disconnectError && (
-        <p className="text-red-600 mt-2">{disconnectError}</p>
+      ) : (
+        <p className="text-sm text-gray-600 dark:text-gray-300">Publishing… your link will appear here.</p>
       )}
     </div>
   );

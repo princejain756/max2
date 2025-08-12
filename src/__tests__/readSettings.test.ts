@@ -63,8 +63,8 @@ describe("readSettings", () => {
           "releaseChannel": "stable",
           "selectedChatMode": "build",
           "selectedModel": {
-            "name": "auto",
-            "provider": "auto",
+            "name": "gemini-2.5-pro",
+            "provider": "google",
           },
           "selectedTemplateId": "react",
           "telemetryConsent": "unset",
@@ -309,8 +309,8 @@ describe("readSettings", () => {
           "releaseChannel": "stable",
           "selectedChatMode": "build",
           "selectedModel": {
-            "name": "auto",
-            "provider": "auto",
+            "name": "gemini-2.5-pro",
+            "provider": "google",
           },
           "selectedTemplateId": "react",
           "telemetryConsent": "unset",
@@ -327,8 +327,8 @@ describe("readSettings", () => {
 
       expect(result).toMatchObject({
         selectedModel: {
-          name: "auto",
-          provider: "auto",
+          name: "gemini-2.5-pro",
+          provider: "google",
         },
         releaseChannel: "stable",
       });
@@ -350,8 +350,8 @@ describe("readSettings", () => {
 
       expect(result).toMatchObject({
         selectedModel: {
-          name: "auto",
-          provider: "auto",
+          name: "gemini-2.5-pro",
+          provider: "google",
         },
         releaseChannel: "stable",
       });
@@ -375,8 +375,8 @@ describe("readSettings", () => {
 
       expect(result).toMatchObject({
         selectedModel: {
-          name: "auto",
-          provider: "auto",
+          name: "gemini-2.5-pro",
+          provider: "google",
         },
         releaseChannel: "stable",
       });

@@ -48,7 +48,7 @@ const ALLOWED_EXTENSIONS = [
 // people don't have their gitignore setup correctly so we want to
 // be conservative and never include these directories.
 //
-// ex: https://github.com/dyad-sh/dyad/issues/727
+// ex: https://github.com/princejain756/webbuilder/issues
 const EXCLUDED_DIRS = ["node_modules", ".git", "dist", "build", ".next"];
 
 // Files to always exclude

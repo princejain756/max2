@@ -392,3 +392,31 @@ export interface RevertVersionParams {
 export type RevertVersionResponse =
   | { successMessage: string }
   | { warningMessage: string };
+
+// --- Auth Types ---
+export interface SendOTPParams {
+  phoneNumber: string;
+}
+
+export interface SendOTPResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface VerifyOTPParams {
+  phoneNumber: string;
+  otp: string;
+}
+
+export interface VerifyOTPResponse {
+  success: boolean;
+  message: string;
+}
+
+export interface CheckAuthParams {
+  phoneNumber: string;
+}
+
+export interface CheckAuthResponse {
+  authenticated: boolean;
+}

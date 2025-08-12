@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "@tanstack/react-router";
@@ -7,6 +7,10 @@ import { useTemplates } from "@/hooks/useTemplates";
 import { TemplateCard } from "@/components/TemplateCard";
 import { CreateAppDialog } from "@/components/CreateAppDialog";
 import { NeonConnector } from "@/components/NeonConnector";
+import { isDyadProEnabled } from "@/lib/schemas";
+import { isProPhoneAllowlisted } from "@/lib/pro_allowlist";
+import { useLocalAuth } from "@/contexts/LocalAuthContext";
+import { IpcClient } from "@/ipc/ipc_client";
 
 const HubPage: React.FC = () => {
   const router = useRouter();
@@ -14,6 +18,32 @@ const HubPage: React.FC = () => {
   const { templates, isLoading } = useTemplates();
   const { settings, updateSettings } = useSettings();
   const selectedTemplateId = settings?.selectedTemplateId;
+  const { user } = useLocalAuth();
+
+  // Gate Hub behind Maninfini Pro
+  useEffect(() => {
+    if (!settings) return;
+    const isPro = isDyadProEnabled(settings) || isProPhoneAllowlisted(user?.phoneNumber);
+    if (!isPro) {
+      const phoneNumber = "918310516955";
+      const message = encodeURIComponent(
+        "Hi, I'd like to join Maninfini Pro to unlock the Hub."
+      );
+      const whatsappUrl = `https://wa.me/${phoneNumber}?text=${message}`;
+      try {
+        IpcClient.getInstance().openExternalUrl(whatsappUrl);
+      } catch {
+        if (typeof window !== "undefined") {
+          window.location.href = whatsappUrl;
+        }
+      }
+      try {
+        router.navigate({ to: "/" });
+      } catch (e) {
+        console.debug("navigation fallback", e);
+      }
+    }
+  }, [settings, user, router]);
 
   const handleTemplateSelect = (templateId: string) => {
     updateSettings({ selectedTemplateId: templateId });
@@ -27,6 +57,37 @@ const HubPage: React.FC = () => {
     templates?.filter((template) => template.isOfficial) || [];
   const communityTemplates =
     templates?.filter((template) => !template.isOfficial) || [];
+
+  if (!settings || !(isDyadProEnabled(settings) || isProPhoneAllowlisted(user?.phoneNumber))) {
+    return (
+      <div className="min-h-screen px-8 py-4 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white dark:bg-gray-800 rounded-xl shadow p-6 text-center space-y-4">
+          <h1 className="text-2xl font-bold">Maninfini Pro required</h1>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            Hub is available for Maninfini Pro members.
+          </p>
+          <Button
+            onClick={() => {
+              const phoneNumber = "918310516955";
+              const message = encodeURIComponent(
+                "Hi, I'd like to join Maninfini Pro to unlock the Hub."
+              );
+              const whatsappUrl = `https://wa.me/${phoneNumber}?text=${message}`;
+              try {
+                IpcClient.getInstance().openExternalUrl(whatsappUrl);
+              } catch {
+                if (typeof window !== "undefined") {
+                  window.location.href = whatsappUrl;
+                }
+              }
+            }}
+          >
+            Join Maninfini Pro on WhatsApp
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen px-8 py-4">

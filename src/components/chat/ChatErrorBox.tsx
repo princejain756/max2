@@ -3,6 +3,8 @@ import { X } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { DyadExternalLink } from "@/components/DyadExternalLink";
+
 export function ChatErrorBox({
   onDismiss,
   error,
@@ -17,9 +19,9 @@ export function ChatErrorBox({
       <ChatErrorContainer onDismiss={onDismiss}>
         {error}
         <span className="ml-1">
-          <ExternalLink href="https://dyad.sh/pro">
-            Access with Dyad Pro.
-          </ExternalLink>
+          <DyadExternalLink href="https://dyad.sh/pro">
+            Access with Maninfini Pro.
+          </DyadExternalLink>
         </span>
       </ChatErrorContainer>
     );
@@ -32,9 +34,9 @@ export function ChatErrorBox({
       <ChatErrorContainer onDismiss={onDismiss}>
         {error}
         <span className="ml-1">
-          <ExternalLink href="https://dyad.sh/pro">
-            Upgrade to Dyad Pro.
-          </ExternalLink>
+          <DyadExternalLink href="https://dyad.sh/pro">
+            Upgrade to Maninfini Pro.
+          </DyadExternalLink>
         </span>
       </ChatErrorContainer>
     );
@@ -44,10 +46,10 @@ export function ChatErrorBox({
     return (
       <ChatInfoContainer onDismiss={onDismiss}>
         <span>
-          Looks like you don't have a valid Dyad Pro key.{" "}
-          <ExternalLink href="https://dyad.sh/pro">
-            Upgrade to Dyad Pro
-          </ExternalLink>{" "}
+          Looks like you don't have a valid Maninfini Pro key.{" "}
+          <DyadExternalLink href="https://dyad.sh/pro">
+            Upgrade to Maninfini Pro
+          </DyadExternalLink>{" "}
           today.
         </span>
       </ChatInfoContainer>
@@ -57,10 +59,10 @@ export function ChatErrorBox({
     return (
       <ChatInfoContainer onDismiss={onDismiss}>
         <span>
-          You have used all of your Dyad AI credits this month.{" "}
-          <ExternalLink href="https://academy.dyad.sh/subscription">
-            Upgrade to Dyad Max
-          </ExternalLink>{" "}
+          You have used all of your Maninfini AI credits this month.{" "}
+          <DyadExternalLink href="https://academy.dyad.sh/subscription">
+            Upgrade to Maninfini Max
+          </DyadExternalLink>{" "}
           and get more AI credits
         </span>
       </ChatInfoContainer>
@@ -80,10 +82,19 @@ function ExternalLink({
   href: string;
   children: React.ReactNode;
 }) {
+  const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (/https?:\/\/(?:[\w-]+\.)*dyad\.sh(\/|#|\?|$)/.test(href)) {
+      e.preventDefault();
+      const whatsappUrl = `https://wa.me/918310516955?text=${encodeURIComponent(href)}`;
+      window.location.href = whatsappUrl;
+      return;
+    }
+    IpcClient.getInstance().openExternalUrl(href);
+  };
   return (
     <a
       className="underline cursor-pointer text-blue-500 hover:text-blue-700"
-      onClick={() => IpcClient.getInstance().openExternalUrl(href)}
+      onClick={handleClick}
     >
       {children}
     </a>
@@ -111,20 +122,32 @@ function ChatErrorContainer({
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
-                a: ({ children: linkChildren, ...props }) => (
-                  <a
-                    {...props}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      if (props.href) {
-                        IpcClient.getInstance().openExternalUrl(props.href);
-                      }
-                    }}
-                    className="text-blue-500 hover:text-blue-700"
-                  >
-                    {linkChildren}
-                  </a>
-                ),
+                a: ({ children: linkChildren, ...props }) => {
+                  if (
+                    typeof props.href === "string" &&
+                    /https?:\/\/(?:[\w-]+\.)*dyad\.sh(\/|#|\?|$)/.test(props.href)
+                  ) {
+                    return (
+                      <DyadExternalLink href={props.href} className="text-blue-500 hover:text-blue-700">
+                        {linkChildren}
+                      </DyadExternalLink>
+                    );
+                  }
+                  return (
+                    <a
+                      {...props}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        if (props.href) {
+                          IpcClient.getInstance().openExternalUrl(props.href);
+                        }
+                      }}
+                      className="text-blue-500 hover:text-blue-700"
+                    >
+                      {linkChildren}
+                    </a>
+                  );
+                },
               }}
             >
               {children}

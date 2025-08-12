@@ -3,7 +3,7 @@ import { Vercel } from "@vercel/sdk";
 import { writeSettings, readSettings } from "../../main/settings";
 import * as schema from "../../db/schema";
 import { db } from "../../db";
-import { apps } from "../../db/schema";
+import { apps, accounts } from "../../db/schema";
 import { eq } from "drizzle-orm";
 import log from "electron-log";
 import { IS_TEST_BUILD } from "../utils/test_utils";
@@ -41,6 +41,31 @@ function createVercelClient(token: string): Vercel {
     ...(IS_TEST_BUILD && { serverURL: VERCEL_API_BASE }),
   });
 }
+function sanitizeNameForSubdomain(raw: string | null | undefined): string {
+  const cleaned = (raw || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return cleaned.slice(0, 24) || "user";
+}
+
+function shortHash(input: string): string {
+  let hash = 5381;
+  for (let i = 0; i < input.length; i++) {
+    hash = ((hash << 5) + hash) + input.charCodeAt(i);
+    hash |= 0;
+  }
+  const positive = hash >>> 0;
+  return positive.toString(36).slice(0, 4);
+}
+
+async function getAliasDomainForApp(appId: number): Promise<string | null> {
+  const app = await db.query.apps.findFirst({ where: eq(apps.id, appId) });
+  if (!app?.ownerAccountId) return null;
+  const acc = await db.query.accounts.findFirst({ where: eq(accounts.id, app.ownerAccountId) });
+  const base = sanitizeNameForSubdomain((acc as any)?.name || undefined);
+  const seed = `${app.ownerAccountId}`;
+  const sub = `${base}${shortHash(seed)}`;
+  return `${sub}.maninfini.com`;
+}
+
 
 async function validateVercelToken(token: string): Promise<boolean> {
   try {
@@ -294,10 +319,24 @@ async function handleCreateProject(
     // Get the default team ID
     const teamId = await getDefaultTeamId(accessToken);
 
-    const projectDomains = await vercel.projects.getProjectDomains({
-      idOrName: projectData.id,
-    });
-    const projectUrl = "https://" + projectDomains.domains[0].name;
+    // Add a custom alias like nameXXXX.maninfini.com derived from account name
+    const desiredDomain = await getAliasDomainForApp(appId);
+    let projectUrl: string | null = null;
+    try {
+      if (desiredDomain) {
+        await vercel.projects.addDomainToProject({
+          idOrName: projectData.id,
+          requestBody: { name: desiredDomain },
+        });
+        projectUrl = `https://${desiredDomain}`;
+      }
+    } catch (e) {
+      logger.warn(`Failed to add custom domain alias ${desiredDomain}:`, e);
+    }
+    if (!projectUrl) {
+      const projectDomains = await vercel.projects.getProjectDomains({ idOrName: projectData.id });
+      projectUrl = projectDomains.domains?.[0]?.name ? `https://${projectDomains.domains[0].name}` : null;
+    }
 
     // Store project info in the app's DB row
     await updateAppVercelProject({
@@ -375,6 +414,19 @@ async function handleConnectToExistingProject(
 
     // Get the default team ID
     const teamId = await getDefaultTeamId(accessToken);
+
+    // Add a custom alias domain for this app (if possible)
+    try {
+      const desiredDomain = await getAliasDomainForApp(appId);
+      if (desiredDomain) {
+        await vercel.projects.addDomainToProject({
+          idOrName: projectData.id,
+          requestBody: { name: desiredDomain },
+        });
+      }
+    } catch (e) {
+      logger.warn(`Failed to add custom domain alias to existing project:`, e);
+    }
 
     // Store project info in the app's DB row
     await updateAppVercelProject({

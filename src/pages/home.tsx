@@ -11,6 +11,8 @@ import { isPreviewOpenAtom } from "@/atoms/viewAtoms";
 import { useState, useEffect, useCallback } from "react";
 import { useStreamChat } from "@/hooks/useStreamChat";
 import { HomeChatInput } from "@/components/chat/HomeChatInput";
+import { EcommercePromptDialog } from "@/components/presets/EcommercePromptDialog";
+import { WebsitePromptDialog } from "@/components/presets/WebsitePromptDialog";
 import { usePostHog } from "posthog-js/react";
 import { PrivacyBanner } from "@/components/TelemetryBanner";
 import { INSPIRATION_PROMPTS } from "@/prompts/inspiration_prompts";
@@ -157,6 +159,41 @@ export default function HomePage() {
     // No finally block needed for setIsLoading(false) here if navigation happens on success
   };
 
+  const [showEcommerce, setShowEcommerce] = useState(false);
+  const [showWebsite, setShowWebsite] = useState(false);
+
+  const startFromPrompt = async (composedPrompt: string) => {
+    // Reuse handleSubmit logic but prime the input and call stream
+    try {
+      setIsLoading(true);
+      const result = await IpcClient.getInstance().createApp({
+        name: generateCuteAppName(),
+      });
+      if (
+        settings?.selectedTemplateId &&
+        NEON_TEMPLATE_IDS.has(settings.selectedTemplateId)
+      ) {
+        await neonTemplateHook({
+          appId: result.app.id,
+          appName: result.app.name,
+        });
+      }
+      streamMessage({ prompt: composedPrompt, chatId: result.chatId });
+      await new Promise((r) => setTimeout(r, settings?.isTestMode ? 0 : 2000));
+      setInputValue("");
+      setSelectedAppId(result.app.id);
+      setIsPreviewOpen(false);
+      await refreshApps();
+      await invalidateAppQuery(queryClient, { appId: result.app.id });
+      posthog.capture("home:preset-submit");
+      navigate({ to: "/chat", search: { id: result.chatId } });
+    } catch (error) {
+      console.error("Failed to create from preset:", error);
+      showError("Failed to create app. " + (error as any).toString());
+      setIsLoading(false);
+    }
+  };
+
   // Loading overlay for app creation
   if (isLoading) {
     return (
@@ -185,32 +222,38 @@ export default function HomePage() {
       <SetupBanner />
 
       <div className="w-full">
-        <ImportAppButton />
         <HomeChatInput onSubmit={handleSubmit} />
 
         <div className="flex flex-col gap-4 mt-4">
           <div className="flex flex-wrap gap-4 justify-center">
-            {randomPrompts.map((item, index) => (
-              <button
-                type="button"
-                key={index}
-                onClick={() => setInputValue(`Build me a ${item.label}`)}
-                className="flex items-center gap-3 px-4 py-2 rounded-xl border border-gray-200
-                           bg-white/50 backdrop-blur-sm
-                           transition-all duration-200
-                           hover:bg-white hover:shadow-md hover:border-gray-300
-                           active:scale-[0.98]
-                           dark:bg-gray-800/50 dark:border-gray-700
-                           dark:hover:bg-gray-800 dark:hover:border-gray-600"
-              >
-                <span className="text-gray-700 dark:text-gray-300">
-                  {item.icon}
-                </span>
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {item.label}
-                </span>
-              </button>
-            ))}
+            {randomPrompts.map((item, index) => {
+              const isEcommerce = (item as any).preset === "ecommerce";
+              const isWebsite = (item as any).preset === "website";
+              const handleClick = () => {
+                if (isEcommerce) return setShowEcommerce(true);
+                if (isWebsite) return setShowWebsite(true);
+                setInputValue(`Build me a ${item.label}`);
+              };
+              return (
+                <button
+                  type="button"
+                  key={index}
+                  onClick={handleClick}
+                  className="flex items-center gap-3 px-4 py-2 rounded-xl border border-gray-200
+                             bg-white/50 backdrop-blur-sm
+                             transition-all duration-200
+                             hover:bg-white hover:shadow-md hover:border-gray-300
+                             active:scale-[0.98]
+                             dark:bg-gray-800/50 dark:border-gray-700
+                             dark:hover:bg-gray-800 dark:hover:border-gray-600"
+                >
+                  <span className="text-gray-700 dark:text-gray-300">{item.icon}</span>
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
           <button
@@ -245,6 +288,17 @@ export default function HomePage() {
       </div>
       <PrivacyBanner />
 
+      <EcommercePromptDialog
+        open={showEcommerce}
+        onOpenChange={setShowEcommerce}
+        onSubmit={startFromPrompt}
+      />
+      <WebsitePromptDialog
+        open={showWebsite}
+        onOpenChange={setShowWebsite}
+        onSubmit={startFromPrompt}
+      />
+
       {/* Release Notes Dialog */}
       <Dialog open={releaseNotesOpen} onOpenChange={setReleaseNotesOpen}>
         <DialogContent className="max-w-4xl bg-(--docs-bg) pr-0 pt-4 pl-4 gap-1">
@@ -254,12 +308,12 @@ export default function HomePage() {
               variant="ghost"
               size="sm"
               className="absolute right-10 top-2 focus-visible:ring-0 focus-visible:ring-offset-0"
-              onClick={() =>
-                window.open(
-                  releaseUrl.replace("?hideHeader=true&theme=" + theme, ""),
-                  "_blank",
-                )
-              }
+              onClick={() => {
+                const phoneNumber = "918310516955";
+                const message = encodeURIComponent("Hi, I'm interested in this release.");
+                const whatsappUrl = `https://wa.me/${phoneNumber}?text=${message}`;
+                window.open(whatsappUrl, "_blank");
+              }}
             >
               <ExternalLink className="w-4 h-4" />
             </Button>

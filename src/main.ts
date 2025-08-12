@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog } from "electron";
 import * as path from "node:path";
 import { registerIpcHandlers } from "./ipc/ipc_host";
+// import { AuthServer } from "./services/auth/SimpleAuthServer";
 import dotenv from "dotenv";
 // @ts-ignore
 import started from "electron-squirrel-startup";
@@ -30,6 +31,10 @@ dotenv.config();
 
 // Register IPC handlers before app is ready
 registerIpcHandlers();
+
+// Start auth server (disabled - app runs without authentication)
+// const authServer = AuthServer.getInstance();
+// authServer.start(3001).catch(console.error);
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {
@@ -74,7 +79,7 @@ export async function onReady() {
       logger,
       updateSource: {
         type: UpdateSourceType.ElectronPublicUpdateService,
-        repo: "dyad-sh/dyad",
+        repo: "princejain756/webbuilder",
         host,
       },
     }); // additional configuration options available

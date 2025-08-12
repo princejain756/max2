@@ -52,9 +52,16 @@ const isEndToEndTestBuild = process.env.E2E_TEST_BUILD === "true";
 
 const config: ForgeConfig = {
   packagerConfig: {
+    executableName: "maninfini",
+    win32metadata: {
+      CompanyName: "Maninfini",
+      FileDescription: "Maninfini",
+      OriginalFilename: "maninfini.exe",
+      ProductName: "Maninfini",
+    },
     protocols: [
       {
-        name: "Dyad",
+        name: "Maninfini",
         schemes: ["dyad"],
       },
     ],
@@ -82,7 +89,24 @@ const config: ForgeConfig = {
   },
   makers: [
     new MakerSquirrel({
-      signWithParams: `/sha1 ${process.env.SM_CODE_SIGNING_CERT_SHA1_HASH} /tr http://timestamp.digicert.com /td SHA256 /fd SHA256`,
+      name: "maninfini",
+      setupExe: "maninfini-setup.exe",
+      noMsi: true,
+      signWithParams: (() => {
+        const pfx = process.env.SM_CODE_SIGNING_PFX_PATH;
+        const pfxPass = process.env.SM_CODE_SIGNING_PFX_PASSWORD;
+        const sha1 = process.env.SM_CODE_SIGNING_CERT_SHA1_HASH;
+        const useMachineStore = process.env.SM_CODE_SIGNING_USE_MACHINE_STORE === "true";
+        if (pfx) {
+          const passPart = pfxPass ? ` /p ${pfxPass}` : "";
+          return `/f "${pfx}"${passPart} /tr http://timestamp.digicert.com /td SHA256 /fd SHA256`;
+        }
+        if (sha1) {
+          const storePart = useMachineStore ? " /sm /s My" : "";
+          return `/sha1 ${sha1}${storePart} /tr http://timestamp.digicert.com /td SHA256 /fd SHA256`;
+        }
+        return undefined as unknown as string; // no signing if env not set
+      })(),
     }),
     new MakerZIP({}, ["darwin"]),
     new MakerRpm({}),
@@ -97,8 +121,8 @@ const config: ForgeConfig = {
       name: "@electron-forge/publisher-github",
       config: {
         repository: {
-          owner: "dyad-sh",
-          name: "dyad",
+          owner: "princejain756",
+          name: "webbuilder",
         },
         draft: true,
         force: true,

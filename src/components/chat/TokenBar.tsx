@@ -129,21 +129,7 @@ export function TokenBar({ chatId }: TokenBarProps) {
       {(!settings?.enableProSmartFilesContextMode ||
         !settings?.enableDyadPro) && (
         <div className="text-xs text-center text-muted-foreground mt-2">
-          Optimize your tokens with{" "}
-          <a
-            onClick={() =>
-              settings?.enableDyadPro
-                ? IpcClient.getInstance().openExternalUrl(
-                    "https://www.dyad.sh/docs/guides/ai-models/pro-modes#smart-context",
-                  )
-                : IpcClient.getInstance().openExternalUrl(
-                    "https://dyad.sh/pro#ai",
-                  )
-            }
-            className="text-blue-500 dark:text-blue-400 cursor-pointer hover:underline"
-          >
-            Dyad Pro's Smart Context
-          </a>
+          Optimize your tokens with Maninfini Pro's Smart Context
         </div>
       )}
     </div>

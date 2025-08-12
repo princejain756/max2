@@ -25,7 +25,7 @@ export function getUserDataPath(): string {
   const electron = getElectron();
 
   // When running in Electron and app is ready
-  if (process.env.NODE_ENV !== "development" && electron) {
+  if (typeof process !== 'undefined' && process.env?.NODE_ENV !== "development" && electron) {
     return electron!.app.getPath("userData");
   }
 
@@ -40,7 +40,7 @@ export function getElectron(): typeof import("electron") | undefined {
   let electron: typeof import("electron") | undefined;
   try {
     // Check if we're in an Electron environment
-    if (process.versions.electron) {
+    if (typeof process !== 'undefined' && process.versions?.electron) {
       electron = require("electron");
     }
   } catch {

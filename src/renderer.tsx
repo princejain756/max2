@@ -12,6 +12,7 @@ import {
   MutationCache,
 } from "@tanstack/react-query";
 import { showError } from "./lib/toast";
+import { LocalAuthProvider } from "./contexts/LocalAuthContext";
 
 // @ts-ignore
 console.log("Running in mode:", import.meta.env.MODE);
@@ -116,7 +117,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <PostHogProvider client={posthogClient}>
-        <App />
+        <LocalAuthProvider>
+          <App />
+                  </LocalAuthProvider>
       </PostHogProvider>
     </QueryClientProvider>
   </StrictMode>,

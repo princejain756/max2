@@ -6,6 +6,7 @@ export const apps = sqliteTable("apps", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   path: text("path").notNull(),
+  ownerAccountId: integer("owner_account_id"),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
@@ -157,3 +158,57 @@ export const versionsRelations = relations(versions, ({ one }) => ({
     references: [apps.id],
   }),
 }));
+
+// Authentication and OTP management tables
+export const authSessions = sqliteTable("auth_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  phoneNumber: text("phone_number").notNull().unique(),
+  isAuthenticated: integer("is_authenticated", { mode: "boolean" }).notNull().default(false),
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
+  lastLoginAt: integer("last_login_at", { mode: "timestamp" }),
+});
+
+export const otpSessions = sqliteTable("otp_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  phoneNumber: text("phone_number").notNull(),
+  otp: text("otp").notNull(),
+  isUsed: integer("is_used", { mode: "boolean" }).notNull().default(false),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
+});
+
+// Local password-based accounts
+export const accounts = sqliteTable(
+  "accounts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    email: text("email").notNull(),
+    phoneNumber: text("phone_number"),
+    name: text("name"),
+    passwordHash: text("password_hash").notNull(),
+    createdAt: integer("created_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+    updatedAt: integer("updated_at", { mode: "timestamp" })
+      .notNull()
+      .default(sql`(unixepoch())`),
+  },
+  (table) => [
+    unique("accounts_email_unique").on(table.email),
+    unique("accounts_phone_unique").on(table.phoneNumber),
+  ],
+);
+
+export const passwordSessions = sqliteTable("password_sessions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  accountId: integer("account_id").notNull(),
+  sessionToken: text("session_token").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
+  expiresAt: integer("expires_at", { mode: "timestamp" }),
+});

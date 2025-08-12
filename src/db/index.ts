@@ -67,6 +67,69 @@ export function initializeDatabase(): BetterSQLite3Database<typeof schema> & {
     logger.error("Migration error:", error);
   }
 
+  // Ensure local auth tables exist even if a new migration hasn't been
+  // generated in drizzle/meta. This makes local-dev robust.
+  try {
+    logger.log("Ensuring local auth tables exist...");
+    sqlite.exec(`
+      CREATE TABLE IF NOT EXISTS auth_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        phone_number TEXT NOT NULL,
+        is_authenticated INTEGER DEFAULT 0 NOT NULL,
+        created_at INTEGER DEFAULT (unixepoch()) NOT NULL,
+        last_login_at INTEGER
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS auth_sessions_phone_number_unique
+        ON auth_sessions (phone_number);
+
+      CREATE TABLE IF NOT EXISTS otp_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        phone_number TEXT NOT NULL,
+        otp TEXT NOT NULL,
+        is_used INTEGER DEFAULT 0 NOT NULL,
+        expires_at INTEGER NOT NULL,
+        created_at INTEGER DEFAULT (unixepoch()) NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS accounts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        phone_number TEXT UNIQUE,
+        name TEXT,
+        password_hash TEXT NOT NULL,
+        created_at INTEGER DEFAULT (unixepoch()) NOT NULL,
+        updated_at INTEGER DEFAULT (unixepoch()) NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS password_sessions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+        account_id INTEGER NOT NULL,
+        session_token TEXT NOT NULL,
+        created_at INTEGER DEFAULT (unixepoch()) NOT NULL,
+        expires_at INTEGER,
+        FOREIGN KEY(account_id) REFERENCES accounts(id) ON DELETE CASCADE
+      );
+
+      -- Optional owner FK on apps for per-account limits
+      -- apps table already exists in most installs; we'll add owner_account_id via ALTER below if missing
+    `);
+    logger.log("Local auth tables ensured.");
+  } catch (error) {
+    logger.error("Error ensuring local auth tables:", error);
+  }
+
+  // Ensure owner_account_id column exists on apps (safe, idempotent)
+  try {
+    const rows = sqlite.prepare("PRAGMA table_info(apps)").all();
+    const hasOwnerCol = rows.some((r: any) => r.name === "owner_account_id");
+    if (!hasOwnerCol) {
+      logger.log("Adding owner_account_id column to apps...");
+      sqlite.exec("ALTER TABLE apps ADD COLUMN owner_account_id INTEGER;");
+    }
+  } catch (error) {
+    logger.error("Error ensuring apps.owner_account_id column:", error);
+  }
+
   return _db as any;
 }
 

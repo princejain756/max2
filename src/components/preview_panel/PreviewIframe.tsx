@@ -549,11 +549,17 @@ export const PreviewIframe = ({ loading }: { loading: boolean }) => {
           <button
             data-testid="preview-open-browser-button"
             onClick={() => {
-              if (originalUrl) {
+              // Only open if we have a valid HTTP/HTTPS URL for the current app
+              if (originalUrl && appUrl && selectedAppId && (originalUrl.startsWith('http://') || originalUrl.startsWith('https://'))) {
+                console.debug("Opening external URL:", originalUrl, "for app:", selectedAppId);
                 IpcClient.getInstance().openExternalUrl(originalUrl);
+              } else {
+                console.debug("Cannot open external URL - invalid or missing data:", { originalUrl, appUrl, selectedAppId });
               }
             }}
             className="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed dark:text-gray-300"
+            disabled={!originalUrl || !appUrl || !selectedAppId || (!originalUrl.startsWith('http://') && !originalUrl.startsWith('https://'))}
+            title={originalUrl && (originalUrl.startsWith('http://') || originalUrl.startsWith('https://')) ? `Open ${originalUrl} in browser` : "No valid app URL"}
           >
             <ExternalLink size={16} />
           </button>

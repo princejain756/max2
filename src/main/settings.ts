@@ -13,8 +13,8 @@ const logger = log.scope("settings");
 // Need to maintain backwards compatibility!
 const DEFAULT_SETTINGS: UserSettings = {
   selectedModel: {
-    name: "auto",
-    provider: "auto",
+    name: "gemini-2.5-pro",
+    provider: "google",
   },
   providerSettings: {},
   telemetryConsent: "unset",

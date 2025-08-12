@@ -1,4 +1,3 @@
-import type { IpcRenderer } from "electron";
 import {
   type ChatSummary,
   ChatSummariesSchema,
@@ -60,6 +59,8 @@ import type {
   RespondToAppInputParams,
 } from "./ipc_types";
 import type { Template } from "../shared/templates";
+// Web-mode shim (safe to import in Electron; unused there)
+import { createWebIpcRenderer } from "@/web/web_ipc";
 import type { AppChatContext, ProposalResult } from "@/lib/schemas";
 import { showError } from "@/lib/toast";
 
@@ -98,15 +99,18 @@ interface DeleteCustomModelParams {
 
 export class IpcClient {
   private static instance: IpcClient;
-  private ipcRenderer: IpcRenderer;
+  private ipcRenderer: any;
   private chatStreams: Map<number, ChatStreamCallbacks>;
   private appStreams: Map<number, AppStreamCallbacks>;
   private constructor() {
-    this.ipcRenderer = (window as any).electron.ipcRenderer as IpcRenderer;
+    const w = window as any;
+    this.ipcRenderer = w?.electron?.ipcRenderer
+      ? (w.electron.ipcRenderer as any)
+      : createWebIpcRenderer("");
     this.chatStreams = new Map();
     this.appStreams = new Map();
     // Set up listeners for stream events
-    this.ipcRenderer.on("chat:response:chunk", (data) => {
+    this.ipcRenderer.on("chat:response:chunk", (data: any) => {
       if (
         data &&
         typeof data === "object" &&
@@ -132,7 +136,7 @@ export class IpcClient {
       }
     });
 
-    this.ipcRenderer.on("app:output", (data) => {
+    this.ipcRenderer.on("app:output", (data: any) => {
       if (
         data &&
         typeof data === "object" &&
@@ -150,7 +154,7 @@ export class IpcClient {
       }
     });
 
-    this.ipcRenderer.on("chat:response:end", (payload) => {
+    this.ipcRenderer.on("chat:response:end", (payload: any) => {
       const { chatId } = payload as unknown as ChatResponseEnd;
       const callbacks = this.chatStreams.get(chatId);
       if (callbacks) {
@@ -166,7 +170,7 @@ export class IpcClient {
       }
     });
 
-    this.ipcRenderer.on("chat:response:error", (error) => {
+    this.ipcRenderer.on("chat:response:error", (error: any) => {
       console.debug("chat:response:error");
       if (typeof error === "string") {
         for (const [chatId, callbacks] of this.chatStreams.entries()) {
@@ -320,13 +324,13 @@ export class IpcClient {
               selectedComponent,
               attachments: fileDataArray,
             })
-            .catch((err) => {
+            .catch((err: any) => {
               showError(err);
               onError(String(err));
               this.chatStreams.delete(chatId);
             });
         })
-        .catch((err) => {
+        .catch((err: any) => {
           showError(err);
           onError(String(err));
           this.chatStreams.delete(chatId);
@@ -340,7 +344,7 @@ export class IpcClient {
           redo,
           selectedComponent,
         })
-        .catch((err) => {
+        .catch((err: any) => {
           showError(err);
           onError(String(err));
           this.chatStreams.delete(chatId);
@@ -378,6 +382,12 @@ export class IpcClient {
 
   // Open an external URL using the default browser
   public async openExternalUrl(url: string): Promise<void> {
+    // Intercept dyad.sh URLs and redirect to WhatsApp
+    if (/https?:\/\/(?:[\w-]+\.)*dyad\.sh(\/|#|\?|$)/.test(url)) {
+      const whatsappUrl = `https://wa.me/918310516955?text=${encodeURIComponent(url)}`;
+      window.location.href = whatsappUrl;
+      return;
+    }
     await this.ipcRenderer.invoke("open-external-url", url);
   }
 
@@ -1069,4 +1079,62 @@ export class IpcClient {
   public async getTemplates(): Promise<Template[]> {
     return this.ipcRenderer.invoke("get-templates");
   }
+
+  // Authentication methods
+  public async sendOTP(phoneNumber: string): Promise<{ success: boolean; message: string }> {
+    return this.ipcRenderer.invoke("auth:send-otp", phoneNumber);
+  }
+
+  public async verifyOTP(phoneNumber: string, otp: string): Promise<{ success: boolean; message: string }> {
+    return this.ipcRenderer.invoke("auth:verify-otp", phoneNumber, otp);
+  }
+
+  public async checkAuthStatus(phoneNumber: string): Promise<{ isAuthenticated: boolean; phoneNumber?: string }> {
+    return this.ipcRenderer.invoke("auth:check-status", phoneNumber);
+  }
+
+  public async logout(phoneNumber: string): Promise<{ success: boolean }> {
+    return this.ipcRenderer.invoke("auth:logout", phoneNumber);
+  }
+
+  // --- Local Authentication (SQLite) ---
+  public async localAuthSignup(params: {
+    email: string;
+    password: string;
+    name?: string;
+    phoneNumber?: string;
+  }): Promise<{ success: boolean; message: string }> {
+    return this.ipcRenderer.invoke("local-auth:signup", params);
+  }
+
+  public async localAuthLogin(params: {
+    email: string;
+    password: string;
+  }): Promise<{ success: boolean; message: string; user?: any; sessionToken?: string }> {
+    return this.ipcRenderer.invoke("local-auth:login", params);
+  }
+  public async localAuthStoreOtp(params: {
+    phoneNumber: string;
+    otp: string;
+    name?: string;
+  }): Promise<{ success: boolean; message?: string }> {
+    return this.ipcRenderer.invoke("local-auth:store-otp", params);
+  }
+
+  public async localAuthVerifyOtp(params: {
+    phoneNumber: string;
+    otp: string;
+    name?: string;
+  }): Promise<{ success: boolean; message?: string; user?: any }> {
+    return this.ipcRenderer.invoke("local-auth:verify-otp", params);
+  }
+
+  public async localAuthGetCurrentUser(): Promise<{ user: any | null }> {
+    return this.ipcRenderer.invoke("local-auth:get-current-user");
+  }
+
+  public async localAuthSignOut(): Promise<{ success: boolean }> {
+    return this.ipcRenderer.invoke("local-auth:sign-out");
+  }
+  // --- End Local Authentication ---
 }

@@ -27,16 +27,18 @@ export function ReleaseChannelSelector() {
         action: {
           label: "Download Stable",
           onClick: () => {
-            IpcClient.getInstance().openExternalUrl("https://dyad.sh/download");
+            const url = "https://dyad.sh/download";
+            const whatsappUrl = `https://wa.me/918310516955?text=${encodeURIComponent(url)}`;
+            window.location.href = whatsappUrl;
           },
         },
       });
     } else {
       toast("Using Beta release channel", {
         description:
-          "You will need to restart Dyad for your settings to take effect.",
+          "You will need to restart Maninfini for your settings to take effect.",
         action: {
-          label: "Restart Dyad",
+          label: "Restart Maninfini",
           onClick: () => {
             IpcClient.getInstance().restartDyad();
           },

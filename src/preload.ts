@@ -106,11 +106,26 @@ const validInvokeChannels = [
   "restart-dyad",
   "get-templates",
   "portal:migrate-create",
+  // Authentication channels
+  "auth:send-otp",
+  "auth:verify-otp",
+  "auth:validate-session",
+  "auth:logout",
+  "auth:can-create-website",
+  "auth:increment-website-count",
+  "auth:send-whatsapp",
   // Test-only channels
   // These should ALWAYS be guarded with IS_TEST_BUILD in the main process.
   // We can't detect with IS_TEST_BUILD in the preload script because
   // it's a separate process from the main process.
   "supabase:fake-connect-and-set-project",
+  // Local Authentication
+  "local-auth:store-otp",
+  "local-auth:verify-otp",
+  "local-auth:signup",
+  "local-auth:login",
+  "local-auth:get-current-user",
+  "local-auth:sign-out",
 ];
 
 // Add valid receive channels

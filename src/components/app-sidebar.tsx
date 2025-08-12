@@ -1,4 +1,4 @@
-import { Home, Inbox, Settings, HelpCircle, Store } from "lucide-react";
+import { Home, Inbox, Settings, HelpCircle, Store, LogOut } from "lucide-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useSidebar } from "@/components/ui/sidebar"; // import useSidebar hook
 import { useEffect, useState, useRef } from "react";
@@ -20,6 +20,7 @@ import {
 import { ChatList } from "./ChatList";
 import { AppList } from "./AppList";
 import { HelpDialog } from "./HelpDialog"; // Import the new dialog
+import { useLocalAuth } from "@/contexts/LocalAuthContext";
 import { SettingsList } from "./SettingsList";
 
 // Menu items.
@@ -56,6 +57,7 @@ type HoverState =
 
 export function AppSidebar() {
   const { state, toggleSidebar } = useSidebar(); // retrieve current sidebar state
+  const { signOut } = useLocalAuth();
   const [hoverState, setHoverState] = useState<HoverState>("no-hover");
   const expandedByHover = useRef(false);
   const [isHelpDialogOpen, setIsHelpDialogOpen] = useState(false); // State for dialog
@@ -147,6 +149,19 @@ export function AppSidebar() {
               isOpen={isHelpDialogOpen}
               onClose={() => setIsHelpDialogOpen(false)}
             />
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              size="sm"
+              className="font-medium w-14 flex flex-col items-center gap-1 h-14 mb-2 rounded-2xl"
+              onClick={() => {
+                signOut().catch(() => {});
+              }}
+              title="Logout"
+            >
+              <LogOut className="h-5 w-5" />
+              <span className="text-xs">Logout</span>
+            </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

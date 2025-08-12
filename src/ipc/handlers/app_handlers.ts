@@ -1,6 +1,6 @@
 import { ipcMain, app } from "electron";
 import { db, getDatabasePath } from "../../db";
-import { apps, chats } from "../../db/schema";
+import { apps, chats, passwordSessions, authSessions, accounts } from "../../db/schema";
 import { desc, eq } from "drizzle-orm";
 import type {
   App,
@@ -28,6 +28,8 @@ import {
 } from "../utils/process_manager";
 import { getEnvVar } from "../utils/read_env";
 import { readSettings } from "../../main/settings";
+import { getCurrentSessionToken } from "../../lib/sessionManager";
+import { isProPhoneAllowlisted } from "../../lib/pro_allowlist";
 
 import fixPath from "fix-path";
 
@@ -243,62 +245,135 @@ export function registerAppHandlers() {
       _,
       params: CreateAppParams,
     ): Promise<{ app: any; chatId: number }> => {
-      const appPath = params.name;
-      const fullAppPath = getDyadAppPath(appPath);
-      if (fs.existsSync(fullAppPath)) {
-        throw new Error(`App already exists at: ${fullAppPath}`);
+      // Determine current user (supports password session and OTP session)
+      try {
+        let accountId: number | null = null;
+        let phoneForLogin: string | null = null;
+        // 1) Password session
+        const latestPwd = await db
+          .select()
+          .from(passwordSessions)
+          .orderBy(desc(passwordSessions.createdAt))
+          .limit(1);
+        if (latestPwd.length > 0) {
+          accountId = (latestPwd[0] as any).accountId as number;
+        }
+
+        // 2) Fallback to OTP session
+        if (accountId == null) {
+          const latestOtp = await db
+            .select()
+            .from(authSessions)
+            .where(eq(authSessions.isAuthenticated, true))
+            .orderBy(desc(authSessions.lastLoginAt))
+            .limit(1);
+          if (latestOtp.length > 0) {
+            const phone = (latestOtp[0] as any).phoneNumber as string;
+            phoneForLogin = phone;
+            const acc = await db
+              .select()
+              .from(accounts)
+              .where(eq(accounts.phoneNumber, phone))
+              .limit(1);
+            if (acc.length > 0) {
+              accountId = (acc[0] as any).id as number;
+            } else {
+              const ins = await db
+                .insert(accounts)
+                .values({ email: `${phone}@local`, phoneNumber: phone, name: `User ${phone}`, passwordHash: 'otp-only' })
+                .returning();
+              accountId = (ins[0] as any).id as number;
+            }
+          }
+        }
+
+        if (accountId == null) {
+          throw new Error("Authentication required. Please log in to create an app.");
+        }
+
+        // Enforce per-account website limits (Pro users get higher limits)
+        const settings = readSettings();
+        const isProUser = Boolean(settings?.enableDyadPro) || isProPhoneAllowlisted(phoneForLogin ?? undefined);
+        const maxWebsites = isProUser ? 10 : 1;
+        const existingForOwner = await db.query.apps.findMany({
+          where: eq(apps.ownerAccountId, accountId),
+        });
+        if (existingForOwner.length >= maxWebsites) {
+          throw new Error(`You can create only ${maxWebsites} website${maxWebsites > 1 ? 's' : ''} per account.`);
+        }
+
+        const appPath = params.name;
+        const fullAppPath = getDyadAppPath(appPath);
+        if (fs.existsSync(fullAppPath)) {
+          throw new Error(`App already exists at: ${fullAppPath}`);
+        }
+        
+        // Create a new app
+        const [app] = await db
+          .insert(apps)
+          .values({
+            name: params.name,
+            // Use the name as the path for now
+            path: appPath,
+            ownerAccountId: accountId,
+          })
+          .returning();
+
+        // Create an initial chat for this app
+        const [chat] = await db
+          .insert(chats)
+          .values({
+            appId: app.id,
+          })
+          .returning();
+
+        await createFromTemplate({
+          fullAppPath,
+        });
+
+        // Initialize git repo and create first commit
+        await git.init({
+          fs: fs,
+          dir: fullAppPath,
+          defaultBranch: "main",
+        });
+
+        // Stage all files
+        await git.add({
+          fs: fs,
+          dir: fullAppPath,
+          filepath: ".",
+        });
+
+        // Create initial commit
+        const commitHash = await gitCommit({
+          path: fullAppPath,
+          message: "Init Dyad app",
+        });
+
+        // Update chat with initial commit hash
+        await db
+          .update(chats)
+          .set({
+            initialCommitHash: commitHash,
+          })
+          .where(eq(chats.id, chat.id));
+
+        // No external quota; enforced locally by ownerAccountId check
+
+        return { app, chatId: chat.id };
+      } catch (error) {
+        // If it's already our custom error, re-throw it
+        if (error instanceof Error && (
+          error.message.includes("Authentication required") || 
+          error.message.includes("Invalid session") || 
+          error.message.includes("website creation limit")
+        )) {
+          throw error;
+        }
+        // Otherwise, throw a generic error
+        throw new Error(`Failed to create app: ${error instanceof Error ? error.message : String(error)}`);
       }
-      // Create a new app
-      const [app] = await db
-        .insert(apps)
-        .values({
-          name: params.name,
-          // Use the name as the path for now
-          path: appPath,
-        })
-        .returning();
-
-      // Create an initial chat for this app
-      const [chat] = await db
-        .insert(chats)
-        .values({
-          appId: app.id,
-        })
-        .returning();
-
-      await createFromTemplate({
-        fullAppPath,
-      });
-
-      // Initialize git repo and create first commit
-      await git.init({
-        fs: fs,
-        dir: fullAppPath,
-        defaultBranch: "main",
-      });
-
-      // Stage all files
-      await git.add({
-        fs: fs,
-        dir: fullAppPath,
-        filepath: ".",
-      });
-
-      // Create initial commit
-      const commitHash = await gitCommit({
-        path: fullAppPath,
-        message: "Init Dyad app",
-      });
-
-      // Update chat with initial commit hash
-      await db
-        .update(chats)
-        .set({
-          initialCommitHash: commitHash,
-        })
-        .where(eq(chats.id, chat.id));
-
-      return { app, chatId: chat.id };
     },
   );
 
@@ -425,11 +500,49 @@ export function registerAppHandlers() {
   });
 
   ipcMain.handle("list-apps", async () => {
-    const allApps = await db.query.apps.findMany({
-      orderBy: [desc(apps.createdAt)],
-    });
+    // Determine current local account via latest password session,
+    // falling back to latest authenticated OTP session (by phone number)
+    const sessions = await db
+      .select()
+      .from(passwordSessions)
+      .orderBy(desc(passwordSessions.createdAt))
+      .limit(1);
+
+    let accountId: number | null = null;
+    if (sessions.length > 0) {
+      accountId = (sessions[0] as any).accountId as number;
+    }
+
+    if (accountId == null) {
+      const latestOtp = await db
+        .select()
+        .from(authSessions)
+        .where(eq(authSessions.isAuthenticated, true))
+        .orderBy(desc(authSessions.lastLoginAt))
+        .limit(1);
+      if (latestOtp.length > 0) {
+        const phone = (latestOtp[0] as any).phoneNumber as string;
+        const acc = await db
+          .select()
+          .from(accounts)
+          .where(eq(accounts.phoneNumber, phone))
+          .limit(1);
+        if (acc.length > 0) {
+          accountId = (acc[0] as any).id as number;
+        }
+      }
+    }
+
+    let filtered: any[] = [];
+    if (accountId != null) {
+      filtered = await db.query.apps.findMany({
+        where: eq(apps.ownerAccountId, accountId),
+        orderBy: [desc(apps.createdAt)],
+      });
+    }
+
     return {
-      apps: allApps,
+      apps: filtered,
       appBasePath: getDyadAppPath("$APP_BASE_PATH"),
     };
   });
